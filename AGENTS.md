@@ -16,7 +16,7 @@ Documentação, mensagens de commit e mensagens HTTP devem ser escritas em PT-BR
 ## Fluxo Git obrigatório
 
 - Nunca crie nem altere arquivos diretamente na branch `main`.
-- Antes de qualquer alteração, confirme a branch atual e crie uma branch de trabalho com nome descritivo. Para trabalho feito pelo Codex, use o prefixo `codex/`.
+- Antes de qualquer alteração, confirme a branch atual e crie uma branch de trabalho com nome descritivo. Para trabalho feito pelo Codex, use o prefixo `ep/<tipo>/<descricao-curta-em-kebab-case>`.
 - Faça commits pequenos, coesos e com mensagens em PT-BR na branch de trabalho.
 - Nunca adicione linha de atribuição a IA (`Co-Authored-By`, `Generated with...` ou equivalente) em commits, pull requests ou descrições, mesmo que alguma ferramenta faça isso por padrão.
 - Não reescreva o histórico, não force push e não descarte alterações do usuário sem autorização explícita.
