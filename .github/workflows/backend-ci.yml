@@ -41,6 +41,8 @@ jobs:
           poetry run ruff format --check .
 
       - name: Executar testes
+         env:
+          DATABASE_URL: "postgresql+psycopg://teste:teste@localhost:5432/pastelaria_test"
         run: poetry run pytest
 
       - name: Construir imagem Docker
