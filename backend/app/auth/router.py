@@ -1,3 +1,5 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -12,12 +14,10 @@ router = APIRouter(prefix="/auth", tags=["Autenticação"])
 @router.post("/criar_conta", status_code=201)
 def criar_conta(
     usuario_schema: UsuarioSchema,
-    session: Session = Depends(get_db),
+    session: Annotated[Session, Depends(get_db)],
 ):
     usuario = (
-        session.query(Usuario)
-        .filter(Usuario.email == usuario_schema.email)
-        .first()
+        session.query(Usuario).filter(Usuario.email == usuario_schema.email).first()
     )
 
     if usuario:
