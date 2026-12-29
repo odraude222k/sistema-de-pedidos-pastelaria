@@ -13,3 +13,7 @@ class LoginSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: str
     senha: str
+
+
+class RefreshTokenSchema(BaseModel):
+    refresh_token: str

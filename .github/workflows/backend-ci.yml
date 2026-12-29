@@ -43,6 +43,9 @@ jobs:
       - name: Executar testes
         env:
           DATABASE_URL: "postgresql+psycopg://teste:teste@localhost:5432/pastelaria_test"
+          SECRET_KEY: "admin123"
+          ALGORITHM: "HS256"
+          ACCESS_TOKEN_EXPIRE_MINUTES: "30"
         run: poetry run pytest
         
       - name: Construir imagem Docker
