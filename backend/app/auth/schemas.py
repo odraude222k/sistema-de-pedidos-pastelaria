@@ -7,3 +7,9 @@ class UsuarioSchema(BaseModel):
     nome: str
     email: str
     senha: str
+
+
+class LoginSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str
+    senha: str
