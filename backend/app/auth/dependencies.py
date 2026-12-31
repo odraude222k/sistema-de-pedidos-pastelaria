@@ -10,10 +10,9 @@ from app.database import get_db
 
 security = HTTPBearer()
 
+
 def obter_usuario_autenticado(
-    credenciais: Annotated[
-        HTTPAuthorizationCredentials, Depends(security)
-    ],
+    credenciais: Annotated[HTTPAuthorizationCredentials, Depends(security)],
     session: Annotated[Session, Depends(get_db)],
 ) -> Usuario:
     return verificar_token(
