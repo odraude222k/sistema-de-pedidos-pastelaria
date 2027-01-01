@@ -7,7 +7,7 @@ help:
 	@echo "  make down            Encerra os servicos"
 	@echo "  make logs            Acompanha os logs"
 	@echo "  make ps              Mostra os servicos"
-	@echo "  make test-backend    Executa os testes do backend"
+	@echo "  make test-backend    Executa os testes e mede a cobertura do backend"
 	@echo "  make lint-backend    Verifica o codigo do backend"
 	@echo "  make install-frontend  Instala dependencias do frontend"
 	@echo "  make test-frontend    Executa os testes do frontend"
