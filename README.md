@@ -17,7 +17,7 @@ O projeto tem como objetivo permitir que clientes consultem o cardápio, montem 
 | Persistência | PostgreSQL 17, SQLAlchemy 2, Psycopg 3 e Alembic |
 | Autenticação | JWT com python-jose e hash de senhas com Passlib e bcrypt |
 | Interface | React 19, JavaScript, Vite 8, Tailwind CSS 4 e Node.js 24 |
-| Qualidade | Pytest, HTTPX, Ruff, Vitest, Testing Library e Oxlint |
+| Qualidade | Pytest, pytest-cov, HTTPX, Ruff, Vitest, Testing Library e Oxlint |
 | Infraestrutura | Docker Compose, Nginx e GitHub Actions |
 
 ## Arquitetura
@@ -180,6 +180,16 @@ make build-frontend
 Os testes da API usam SQLite em memória para isolar os dados, com chaves estrangeiras habilitadas. Eles cobrem cadastro, senhas, login, renovação de tokens, acesso às rotas protegidas, categorias, produtos, criação de pedidos, autorização e cálculo dos itens. A compatibilidade das migrations com PostgreSQL exige uma verificação separada.
 
 A cada push ou pull request, os [workflows do GitHub Actions](.github/workflows) verificam o código, executam os testes e constroem as imagens Docker. O workflow do frontend também valida o build de produção.
+
+### Cobertura do backend
+
+Após instalar as dependências com `poetry install` em `backend/`, execute `make test-backend` na raiz ou `poetry run pytest` em `backend/`. O pytest-cov mede as linhas e as ramificações do código em `backend/app/`.
+
+- No terminal, a coluna `Missing` indica as linhas e os caminhos de decisão que os testes não executaram.
+- Abra `backend/htmlcov/index.html` no navegador para explorar a cobertura por arquivo.
+- No GitHub Actions, consulte o resumo da execução do workflow **Backend CI**.
+
+O percentual combina linhas e ramificações. Executar apenas parte dos testes substitui o relatório local pelos resultados daquela seleção. Rode a suíte completa para medir o backend inteiro.
 
 ## Decisões técnicas
 
