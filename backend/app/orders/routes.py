@@ -10,10 +10,15 @@ from app.orders.models import Pedido
 from app.orders.schemas import (
     ItemPedidoCriarSchema,
     ItemPedidoInclusaoRespostaSchema,
+    ItemPedidoRemocaoRespostaSchema,
     ItensPedidoCriarSchema,
     ItensPedidoInclusaoRespostaSchema,
 )
-from app.orders.services import incluir_item_pedido, incluir_itens_pedido
+from app.orders.services import (
+    incluir_item_pedido,
+    incluir_itens_pedido,
+    remover_item_pedido,
+)
 
 router = APIRouter(prefix="/orders", tags=["Pedidos"])
 
@@ -64,3 +69,17 @@ def adicionar_itens(
         pedido_id, usuario.id, dados.itens, session
     )
     return {"itens": itens, "preco_pedido": preco_pedido}
+
+
+@router.delete(
+    "/{pedido_id}/items/{item_id}",
+    response_model=ItemPedidoRemocaoRespostaSchema,
+)
+def remover_item(
+    pedido_id: int,
+    item_id: int,
+    usuario: Annotated[Usuario, Depends(obter_usuario_autenticado)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    preco_pedido = remover_item_pedido(pedido_id, item_id, usuario.id, session)
+    return {"pedido_id": pedido_id, "item_id": item_id, "preco_pedido": preco_pedido}

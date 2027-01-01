@@ -11,6 +11,20 @@ from app.products.models import Produto
 LIMITE_PRECO_PEDIDO = Decimal("9999999999999999.99")
 
 
+def obter_pedido_editavel(pedido_id: int, usuario_id: int, session: Session) -> Pedido:
+    # Bloqueia o pedido até o commit para evitar perda de atualização do total.
+    pedido = session.scalar(
+        select(Pedido)
+        .where(Pedido.id == pedido_id, Pedido.usuario == usuario_id)
+        .with_for_update()
+    )
+    if pedido is None:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    if pedido.status != "PENDENTE":
+        raise HTTPException(status_code=409, detail="O pedido não pode ser alterado")
+    return pedido
+
+
 def incluir_item_pedido(
     pedido_id: int, usuario_id: int, dados: ItemPedidoCriarSchema, session: Session
 ) -> tuple[ItemPedido, Decimal]:
@@ -24,16 +38,7 @@ def incluir_itens_pedido(
     dados: list[ItemPedidoCriarSchema],
     session: Session,
 ) -> tuple[list[ItemPedido], Decimal]:
-    # Bloqueia o pedido até o commit para evitar perda de atualização do total.
-    pedido = session.scalar(
-        select(Pedido)
-        .where(Pedido.id == pedido_id, Pedido.usuario == usuario_id)
-        .with_for_update()
-    )
-    if pedido is None:
-        raise HTTPException(status_code=404, detail="Pedido não encontrado")
-    if pedido.status != "PENDENTE":
-        raise HTTPException(status_code=409, detail="O pedido não pode ser alterado")
+    pedido = obter_pedido_editavel(pedido_id, usuario_id, session)
 
     # Bloqueia os produtos em ordem consistente, inclusive entre pedidos distintos.
     ids_produtos = {item.produto_id for item in dados}
@@ -72,3 +77,25 @@ def incluir_itens_pedido(
     pedido.preco = novo_total
     session.commit()
     return itens, pedido.preco
+
+
+def remover_item_pedido(
+    pedido_id: int, item_id: int, usuario_id: int, session: Session
+) -> Decimal:
+    pedido = obter_pedido_editavel(pedido_id, usuario_id, session)
+    item = session.scalar(
+        select(ItemPedido).where(
+            ItemPedido.id == item_id, ItemPedido.pedido_id == pedido.id
+        )
+    )
+    if item is None:
+        raise HTTPException(status_code=404, detail="Item não encontrado no pedido")
+
+    novo_total = pedido.preco - item.preco_total
+    if novo_total < 0:
+        raise HTTPException(status_code=409, detail="Valor do pedido inconsistente")
+
+    session.delete(item)
+    pedido.preco = novo_total
+    session.commit()
+    return pedido.preco

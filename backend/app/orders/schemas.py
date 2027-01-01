@@ -43,3 +43,9 @@ class ItemPedidoInclusaoRespostaSchema(BaseModel):
 class ItensPedidoInclusaoRespostaSchema(BaseModel):
     itens: list[ItemPedidoRespostaSchema]
     preco_pedido: Decimal
+
+
+class ItemPedidoRemocaoRespostaSchema(BaseModel):
+    pedido_id: int
+    item_id: int
+    preco_pedido: Decimal
