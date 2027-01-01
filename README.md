@@ -196,6 +196,8 @@ A cada push ou pull request, os [workflows do GitHub Actions](.github/workflows)
 
 Após instalar as dependências com `poetry install` em `backend/`, execute `make test-backend` na raiz ou `poetry run pytest` em `backend/`. O pytest-cov mede as linhas e as ramificações do código em `backend/app/`.
 
+Para incluir os testes de migration e concorrência, defina `TEST_DATABASE_URL` no ambiente antes de executar `make test-backend`. Use um banco PostgreSQL 17 exclusivo para testes com permissão para criar schemas, por exemplo `postgresql+psycopg://teste:teste@localhost:5432/pastelaria_test`. Cada teste cria e remove seu próprio schema. Sem essa variável, apenas os testes de integração com PostgreSQL ficam de fora. O CI configura esse banco automaticamente.
+
 - No terminal, a coluna `Missing` indica as linhas e os caminhos de decisão que os testes não executaram.
 - Abra `backend/htmlcov/index.html` no navegador para explorar a cobertura por arquivo.
 - No GitHub Actions, consulte o resumo da execução do workflow **Backend CI**.
