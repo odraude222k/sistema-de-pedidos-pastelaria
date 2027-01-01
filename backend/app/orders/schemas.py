@@ -49,3 +49,9 @@ class ItemPedidoRemocaoRespostaSchema(BaseModel):
     pedido_id: int
     item_id: int
     preco_pedido: Decimal
+
+
+class PedidoStatusRespostaSchema(BaseModel):
+    pedido_id: int
+    status: str
+    preco_pedido: Decimal

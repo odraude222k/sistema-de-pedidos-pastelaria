@@ -1,13 +1,17 @@
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
     Column,
+    DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
+    func,
     text,
 )
 from sqlalchemy.orm import relationship
@@ -33,10 +37,24 @@ class Pedido(Base):
         default=Decimal("0.00"),
         server_default=text("0"),
     )
+    atualizado_em = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        default=lambda: datetime.now(UTC),
+        onupdate=func.now(),
+    )
     itens = relationship("ItemPedido", back_populates="pedido")
 
     __table_args__ = (
         CheckConstraint("preco >= 0", name="ck_pedidos_preco_nao_negativo"),
+        Index(
+            "uq_pedidos_usuario_pendente",
+            "usuario",
+            unique=True,
+            postgresql_where=text("status = 'PENDENTE'"),
+            sqlite_where=text("status = 'PENDENTE'"),
+        ),
     )
 
     def __init__(self, usuario, status="PENDENTE", preco=Decimal("0.00")):
