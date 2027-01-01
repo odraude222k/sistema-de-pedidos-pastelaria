@@ -3,9 +3,11 @@ from logging.config import fileConfig
 from alembic import context
 
 from app.auth import models  # noqa: F401
+from app.categories import models as categories_models  # noqa: F401
 from app.config import settings
 from app.database import Base, engine
 from app.orders import models as orders_models  # noqa: F401
+from app.products import models as products_models  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
