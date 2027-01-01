@@ -47,6 +47,153 @@ def verificar_pedido_vazio(banco, pedido_id):
         assert sessao.get(Pedido, pedido_id).preco == Decimal("0.00")
 
 
+@pytest.fixture
+def item_id(cliente, headers_cliente, rota, produto_id):
+    resposta = cliente.post(
+        rota, headers=headers_cliente, json={"produto_id": produto_id, "quantidade": 2}
+    )
+    assert resposta.status_code == 201
+    return resposta.json()["item"]["id"]
+
+
+def test_remove_item_e_atualiza_total(
+    cliente, headers_cliente, rota, produtos_categorias, pedido_id, banco
+):
+    pastel, bebida, _ = produtos_categorias
+    inclusao = cliente.post(
+        f"{rota}/batch",
+        headers=headers_cliente,
+        json={
+            "itens": [{"produto_id": pastel, "quantidade": 2}, {"produto_id": bebida}]
+        },
+    )
+    assert inclusao.status_code == 201
+    item_id = inclusao.json()["itens"][0]["id"]
+    resposta = cliente.delete(f"{rota}/{item_id}", headers=headers_cliente)
+    assert resposta.status_code == 200
+    assert resposta.json()["item_id"] == item_id
+    assert resposta.json()["pedido_id"] == pedido_id
+    assert Decimal(resposta.json()["preco_pedido"]) == Decimal("6.00")
+    with Session(banco) as sessao:
+        pedido = sessao.get(Pedido, pedido_id)
+        assert pedido.preco == Decimal("6.00")
+        assert [item.produto_id for item in pedido.itens] == [bebida]
+        assert sessao.get(ItemPedido, item_id) is None
+        assert sessao.get(Produto, pastel) is not None
+
+
+def test_remove_ultimo_item_e_nao_desconta_duas_vezes(
+    cliente, headers_cliente, rota, item_id, pedido_id, banco
+):
+    resposta = cliente.delete(f"{rota}/{item_id}", headers=headers_cliente)
+    assert resposta.status_code == 200
+    assert Decimal(resposta.json()["preco_pedido"]) == Decimal("0.00")
+    assert (
+        cliente.delete(f"{rota}/{item_id}", headers=headers_cliente).status_code == 404
+    )
+    verificar_pedido_vazio(banco, pedido_id)
+
+
+def test_remove_apenas_item_selecionado_pelo_preco_historico(
+    cliente, headers_cliente, headers_admin, rota, item_id, produto_id, pedido_id, banco
+):
+    assert (
+        cliente.patch(
+            f"/products/{produto_id}", headers=headers_admin, json={"preco": "15.00"}
+        ).status_code
+        == 200
+    )
+    inclusao = cliente.post(
+        rota, headers=headers_cliente, json={"produto_id": produto_id}
+    )
+    assert inclusao.status_code == 201
+    outro_item_id = inclusao.json()["item"]["id"]
+    assert (
+        cliente.delete(f"/products/{produto_id}", headers=headers_admin).status_code
+        == 204
+    )
+
+    resposta = cliente.delete(f"{rota}/{item_id}", headers=headers_cliente)
+    assert resposta.status_code == 200
+    assert Decimal(resposta.json()["preco_pedido"]) == Decimal("15.00")
+    with Session(banco) as sessao:
+        pedido = sessao.get(Pedido, pedido_id)
+        assert [item.id for item in pedido.itens] == [outro_item_id]
+        assert pedido.preco == Decimal("15.00")
+
+
+def test_bloqueia_remocao_sem_token_e_por_outro_usuario(
+    cliente, headers_admin, rota, item_id, pedido_id, banco
+):
+    assert cliente.delete(f"{rota}/{item_id}").status_code == 401
+    assert cliente.delete(f"{rota}/{item_id}", headers=headers_admin).status_code == 404
+    with Session(banco) as sessao:
+        assert sessao.get(ItemPedido, item_id) is not None
+        assert sessao.get(Pedido, pedido_id).preco == Decimal("25.00")
+
+
+def test_bloqueia_remocao_item_de_outro_pedido_do_mesmo_usuario(
+    cliente, headers_cliente, item_id, pedido_id, banco
+):
+    segundo_pedido = cliente.post("/orders/pedido", headers=headers_cliente).json()[
+        "id"
+    ]
+    resposta = cliente.delete(
+        f"/orders/{segundo_pedido}/items/{item_id}", headers=headers_cliente
+    )
+    assert resposta.status_code == 404
+    verificar_pedido_vazio(banco, segundo_pedido)
+    with Session(banco) as sessao:
+        assert sessao.get(ItemPedido, item_id).pedido_id == pedido_id
+        assert sessao.get(Pedido, pedido_id).preco == Decimal("25.00")
+
+
+@pytest.mark.parametrize(
+    "status", ["CONFIRMADO", "EM_PREPARACAO", "FINALIZADO", "CANCELADO"]
+)
+def test_bloqueia_remocao_de_pedido_nao_pendente(
+    cliente, headers_cliente, rota, item_id, pedido_id, banco, status
+):
+    with Session(banco) as sessao:
+        sessao.get(Pedido, pedido_id).status = status
+        sessao.commit()
+    assert (
+        cliente.delete(f"{rota}/{item_id}", headers=headers_cliente).status_code == 409
+    )
+    with Session(banco) as sessao:
+        assert sessao.get(ItemPedido, item_id) is not None
+        assert sessao.get(Pedido, pedido_id).preco == Decimal("25.00")
+
+
+def test_remocao_pedido_ou_item_inexistente(
+    cliente, headers_cliente, rota, item_id, pedido_id, banco
+):
+    assert cliente.delete(f"{rota}/99999", headers=headers_cliente).status_code == 404
+    assert (
+        cliente.delete(
+            f"/orders/99999/items/{item_id}", headers=headers_cliente
+        ).status_code
+        == 404
+    )
+    with Session(banco) as sessao:
+        assert sessao.get(ItemPedido, item_id) is not None
+        assert sessao.get(Pedido, pedido_id).preco == Decimal("25.00")
+
+
+def test_bloqueia_remocao_com_total_inconsistente(
+    cliente, headers_cliente, rota, item_id, pedido_id, banco
+):
+    with Session(banco) as sessao:
+        sessao.get(Pedido, pedido_id).preco = Decimal("1.00")
+        sessao.commit()
+    assert (
+        cliente.delete(f"{rota}/{item_id}", headers=headers_cliente).status_code == 409
+    )
+    with Session(banco) as sessao:
+        assert sessao.get(ItemPedido, item_id) is not None
+        assert sessao.get(Pedido, pedido_id).preco == Decimal("1.00")
+
+
 def test_adiciona_produtos_de_categorias_distintas_individualmente(
     cliente, headers_cliente, rota, produtos_categorias, pedido_id, banco
 ):
