@@ -43,7 +43,7 @@ def banco():
 @pytest.fixture
 def cliente(banco, monkeypatch):
     def obter_sessao():
-        with Session(banco) as sessao:
+        with Session(banco, autoflush=False, expire_on_commit=False) as sessao:
             yield sessao
 
     monkeypatch.setitem(app.dependency_overrides, get_db, obter_sessao)

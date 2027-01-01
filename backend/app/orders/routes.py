@@ -6,15 +6,18 @@ from sqlalchemy.orm import Session
 from app.auth.dependencies import obter_usuario_autenticado
 from app.auth.models import Usuario
 from app.database import get_db
-from app.orders.models import Pedido
 from app.orders.schemas import (
     ItemPedidoCriarSchema,
     ItemPedidoInclusaoRespostaSchema,
     ItemPedidoRemocaoRespostaSchema,
     ItensPedidoCriarSchema,
     ItensPedidoInclusaoRespostaSchema,
+    PedidoStatusRespostaSchema,
 )
 from app.orders.services import (
+    cancelar_pedido,
+    confirmar_pedido,
+    criar_ou_reutilizar_pedido,
     incluir_item_pedido,
     incluir_itens_pedido,
     remover_item_pedido,
@@ -24,18 +27,15 @@ router = APIRouter(prefix="/orders", tags=["Pedidos"])
 
 
 @router.post("/pedido")
-async def criar_pedido(
+def criar_pedido(
     usuario: Annotated[Usuario, Depends(obter_usuario_autenticado)],
     session: Annotated[Session, Depends(get_db)],
 ):
-    novo_pedido = Pedido(usuario=usuario.id)
-
-    session.add(novo_pedido)
-    session.commit()
-
+    pedido, criado = criar_ou_reutilizar_pedido(usuario.id, session)
+    mensagem = "Pedido criado com sucesso" if criado else "Pedido pendente reutilizado"
     return {
-        "Mensagem": f"Pedido criado com sucesso. ID do pedido {novo_pedido.id}",
-        "id": novo_pedido.id,
+        "Mensagem": f"{mensagem}. ID do pedido {pedido.id}",
+        "id": pedido.id,
     }
 
 
@@ -83,3 +83,31 @@ def remover_item(
 ):
     preco_pedido = remover_item_pedido(pedido_id, item_id, usuario.id, session)
     return {"pedido_id": pedido_id, "item_id": item_id, "preco_pedido": preco_pedido}
+
+
+@router.post("/{pedido_id}/confirmar", response_model=PedidoStatusRespostaSchema)
+def confirmar(
+    pedido_id: int,
+    usuario: Annotated[Usuario, Depends(obter_usuario_autenticado)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    pedido = confirmar_pedido(pedido_id, usuario.id, session)
+    return {
+        "pedido_id": pedido.id,
+        "status": pedido.status,
+        "preco_pedido": pedido.preco,
+    }
+
+
+@router.post("/{pedido_id}/cancelar", response_model=PedidoStatusRespostaSchema)
+def cancelar(
+    pedido_id: int,
+    usuario: Annotated[Usuario, Depends(obter_usuario_autenticado)],
+    session: Annotated[Session, Depends(get_db)],
+):
+    pedido = cancelar_pedido(pedido_id, usuario.id, session)
+    return {
+        "pedido_id": pedido.id,
+        "status": pedido.status,
+        "preco_pedido": pedido.preco,
+    }

@@ -83,13 +83,12 @@ def test_ignora_id_de_outro_usuario(cliente, banco, usuario_salvo, dados_usuario
         assert pedido.usuario != usuario_salvo.id
 
 
-def test_multiplos_pedidos_com_ids_distintos(cliente, headers, banco):
-    """Verifica se duas criações do mesmo usuário geram pedidos distintos."""
-    for _ in range(2):
-        resposta = cliente.post(ROTA, headers=headers)
-        assert resposta.status_code == 200
-
+def test_reutiliza_pedido_pendente(cliente, headers, banco):
+    """Verifica se duas criações reutilizam o mesmo carrinho pendente."""
+    primeira = cliente.post(ROTA, headers=headers)
+    segunda = cliente.post(ROTA, headers=headers)
+    assert primeira.status_code == segunda.status_code == 200
+    assert primeira.json()["id"] == segunda.json()["id"]
     with Session(banco) as sessao:
         ids = sessao.scalars(select(Pedido.id)).all()
-        assert len(ids) == 2
-        assert ids[0] != ids[1]
+        assert ids == [primeira.json()["id"]]

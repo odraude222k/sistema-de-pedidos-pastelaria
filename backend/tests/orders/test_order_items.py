@@ -135,6 +135,12 @@ def test_bloqueia_remocao_sem_token_e_por_outro_usuario(
 def test_bloqueia_remocao_item_de_outro_pedido_do_mesmo_usuario(
     cliente, headers_cliente, item_id, pedido_id, banco
 ):
+    assert (
+        cliente.post(
+            f"/orders/{pedido_id}/confirmar", headers=headers_cliente
+        ).status_code
+        == 200
+    )
     segundo_pedido = cliente.post("/orders/pedido", headers=headers_cliente).json()[
         "id"
     ]
@@ -180,18 +186,16 @@ def test_remocao_pedido_ou_item_inexistente(
         assert sessao.get(Pedido, pedido_id).preco == Decimal("25.00")
 
 
-def test_bloqueia_remocao_com_total_inconsistente(
+def test_corrige_total_inconsistente_ao_remover_ultimo_item(
     cliente, headers_cliente, rota, item_id, pedido_id, banco
 ):
     with Session(banco) as sessao:
         sessao.get(Pedido, pedido_id).preco = Decimal("1.00")
         sessao.commit()
-    assert (
-        cliente.delete(f"{rota}/{item_id}", headers=headers_cliente).status_code == 409
-    )
-    with Session(banco) as sessao:
-        assert sessao.get(ItemPedido, item_id) is not None
-        assert sessao.get(Pedido, pedido_id).preco == Decimal("1.00")
+    resposta = cliente.delete(f"{rota}/{item_id}", headers=headers_cliente)
+    assert resposta.status_code == 200
+    assert Decimal(resposta.json()["preco_pedido"]) == Decimal("0.00")
+    verificar_pedido_vazio(banco, pedido_id)
 
 
 def test_adiciona_produtos_de_categorias_distintas_individualmente(
