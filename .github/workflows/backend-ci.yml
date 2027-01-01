@@ -40,13 +40,13 @@ jobs:
           poetry run ruff check .
           poetry run ruff format --check .
 
-      - name: Executar testes
+      - name: Executar testes e publicar cobertura no resumo
         env:
           DATABASE_URL: "postgresql+psycopg://teste:teste@localhost:5432/pastelaria_test"
           SECRET_KEY: "admin123"
           ALGORITHM: "HS256"
           ACCESS_TOKEN_EXPIRE_MINUTES: "30"
-        run: poetry run pytest
-        
+        run: poetry run pytest --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
+
       - name: Construir imagem Docker
         run: docker build -t pastelaria-backend:ci .
