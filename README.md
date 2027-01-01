@@ -112,10 +112,12 @@ A URL base no Docker é `http://localhost:8001`. Envie os corpos das requisiçõ
 | `GET /products/{produto_id}` | Público | `200` com o produto disponível |
 | `PATCH /products/{produto_id}` | Administrador; campos a atualizar | `200` com o produto atualizado |
 | `DELETE /products/{produto_id}` | Administrador | `204`, desativa o produto sem apagar o histórico |
-| `POST /orders/pedido` | Cabeçalho `Authorization: Bearer <access_token>`, sem corpo | `200` com `Mensagem` e `id` |
+| `POST /orders/pedido` | Cabeçalho `Authorization: Bearer <access_token>`, sem corpo | `200` com `Mensagem` e `id` do pedido novo ou reutilizado |
 | `POST /orders/{pedido_id}/items` | Cliente autenticado; `produto_id`, `quantidade`, `observacao` opcional | `201` com o item e o preço total do pedido |
 | `POST /orders/{pedido_id}/items/batch` | Cliente autenticado; lista `itens` (1 a 100) | `201` com os itens adicionados e o preço total do pedido |
 | `DELETE /orders/{pedido_id}/items/{item_id}` | Proprietário do pedido pendente; sem corpo | `200` com IDs e preço total atualizado |
+| `POST /orders/{pedido_id}/confirmar` | Proprietário do pedido pendente com itens; sem corpo | `200` com status `CONFIRMADO` e preço total |
+| `POST /orders/{pedido_id}/cancelar` | Proprietário do pedido pendente; sem corpo | `200` com status `CANCELADO` e preço total |
 
 ### Como criar o primeiro pedido
 
@@ -131,7 +133,7 @@ A URL base no Docker é `http://localhost:8001`. Envie os corpos das requisiçõ
 
 2. Em `POST /auth/login`, envie apenas `email` e `senha` com os mesmos valores. Copie o valor de `access_token`.
 3. Clique em **Authorize**, cole apenas o token e confirme. O Swagger adiciona o prefixo `Bearer`.
-4. Execute `POST /orders/pedido`. A resposta terá o formato `{"Mensagem":"Pedido criado com sucesso. ID do pedido 1","id":1}`. O ID varia a cada criação.
+4. Execute `POST /orders/pedido`. A resposta de uma nova criação terá o formato `{"Mensagem":"Pedido criado com sucesso. ID do pedido 1","id":1}`. Se já houver um pedido pendente válido, a API retorna seu ID existente, evitando carrinhos duplicados.
 5. Quando o acesso expirar, envie `{"refresh_token":"<token de renovação>"}` para `POST /auth/refresh` e atualize a autorização com o novo token. O token de renovação vale sete dias.
 
 Um e-mail já cadastrado gera `409`. Credenciais inválidas ou tokens expirados geram `401`. Campos obrigatórios ausentes geram `422`.
@@ -148,6 +150,15 @@ O cliente não envia preços nem o ID do proprietário. O servidor registra o pr
 Para incluir produtos de categorias diferentes em uma única requisição, envie a lista `itens` para `POST /orders/{pedido_id}/items/batch`. Por exemplo, `{"itens":[{"produto_id":1,"quantidade":2},{"produto_id":2,"quantidade":1}]}` inclui os dois produtos no mesmo pedido, independentemente de suas categorias. Se qualquer item for inválido ou estiver indisponível, nenhuma inclusão dessa requisição será gravada e o total anterior será mantido. A rota individual continua disponível.
 
 Para retirar um item de um pedido pendente, envie `DELETE /orders/{pedido_id}/items/{item_id}` com o token do proprietário. Use o ID do item retornado pela inclusão, não o ID do produto. Todas as unidades daquele item são removidas, sem excluir o produto do cardápio ou os demais itens. O total é atualizado com base no preço unitário registrado na compra; se o pedido ficar vazio, o total será zero.
+
+### Consistência e ciclo de vida do pedido
+
+- O total é recalculado pela soma de `quantidade × preco_unitario` de todos os itens após cada inclusão ou remoção, sem depender do total anterior. Um pedido vazio vale zero.
+- Produtos gratuitos (preço zero) são permitidos, por exemplo como brindes. A confirmação exige pelo menos um item, não um total positivo. Preços negativos continuam proibidos.
+- `POST /orders/{pedido_id}/confirmar` encerra a edição do carrinho, passando de `PENDENTE` para `CONFIRMADO`. Pedidos vazios, expirados ou não pendentes retornam `409`. A entrega e o pagamento não são confirmados por essa rota.
+- `POST /orders/{pedido_id}/cancelar` cancela um carrinho pendente e preserva seus itens no histórico.
+- Cada usuário tem no máximo um pedido pendente. A abertura de um pedido existente e alterações nos itens renovam o prazo de 24 horas de inatividade. Ao tentar criar ou editar um pedido expirado, ele é cancelado; uma criação abre um novo carrinho. Não há um processo de limpeza em segundo plano, portanto a expiração é aplicada sob demanda.
+- A migration corrige os totais pendentes existentes e cancela duplicatas, preservando as linhas e priorizando o pedido mais recente com itens. Pedidos anteriores recebem a data da migration como início do prazo de inatividade. O downgrade remove os novos campos e restrições, sem reabrir os pedidos cancelados ou restaurar totais incorretos.
 
 ## Testes
 
@@ -198,7 +209,8 @@ O percentual combina linhas e ramificações. Executar apenas parte dos testes s
 - **Senhas centralizadas.** O módulo [security.py](backend/app/core/security.py) concentra a geração e a verificação dos hashes para manter a mesma política no cadastro e no login.
 - **Sessões por requisição.** A dependência `get_db` gerencia a sessão do SQLAlchemy e permite substituir o banco nos testes.
 - **Esquema versionado.** O Alembic usa os metadados compartilhados pelos modelos para acompanhar a evolução do banco.
-- **Preços e histórico.** Valores monetários usam `Numeric` e `Decimal`. O item mantém o preço unitário da compra; a desativação de um produto não remove os itens existentes. A inclusão usa uma única transação e bloqueia o pedido durante a atualização do total.
+- **Preços e histórico.** Valores monetários usam `Numeric` e `Decimal`. O item mantém o preço unitário da compra; a desativação de um produto não remove os itens existentes. A inclusão e a remoção usam uma única transação, bloqueiam o pedido e recalculam o total a partir dos itens.
+- **Carrinho único.** Um índice único parcial protege contra mais de um pedido pendente por usuário. O bloqueio do usuário serializa as criações concorrentes no PostgreSQL.
 
 ## Roadmap
 
@@ -208,7 +220,8 @@ As etapas abaixo propõem uma ordem de implementação para completar o fluxo de
 - [x] **Inclusão de itens** - adicionar produtos ao pedido e calcular o total no servidor.
 - [x] **Remoção de itens** - retirar um item do pedido e atualizar o total.
 - [ ] **Edição dos itens** - alterar quantidades.
-- [ ] **Acompanhamento** — consultar o histórico do cliente e definir regras para cancelamento e finalização.
+- [x] **Consistência e ciclo de vida** — recalcular totais, confirmar e cancelar pedidos pendentes e evitar carrinhos duplicados.
+- [ ] **Acompanhamento** — consultar o histórico do cliente e gerenciar os estados de preparo, entrega e finalização.
 - [ ] **Interface do cliente** — integrar cadastro, login, cardápio e carrinho à API.
 - [ ] **Painel da pastelaria** — permitir que a equipe acompanhe e atualize os pedidos com controle de permissões.
 - [ ] **Validação do fluxo completo** — testar migrations no PostgreSQL e automatizar o percurso do cadastro à finalização do pedido.
