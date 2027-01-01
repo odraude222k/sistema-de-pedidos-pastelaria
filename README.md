@@ -115,6 +115,7 @@ A URL base no Docker é `http://localhost:8001`. Envie os corpos das requisiçõ
 | `POST /orders/pedido` | Cabeçalho `Authorization: Bearer <access_token>`, sem corpo | `200` com `Mensagem` e `id` |
 | `POST /orders/{pedido_id}/items` | Cliente autenticado; `produto_id`, `quantidade`, `observacao` opcional | `201` com o item e o preço total do pedido |
 | `POST /orders/{pedido_id}/items/batch` | Cliente autenticado; lista `itens` (1 a 100) | `201` com os itens adicionados e o preço total do pedido |
+| `DELETE /orders/{pedido_id}/items/{item_id}` | Proprietário do pedido pendente; sem corpo | `200` com IDs e preço total atualizado |
 
 ### Como criar o primeiro pedido
 
@@ -145,6 +146,8 @@ Um e-mail já cadastrado gera `409`. Credenciais inválidas ou tokens expirados 
 O cliente não envia preços nem o ID do proprietário. O servidor registra o preço unitário atual do produto e calcula o total. Cada inclusão cria um item separado, permitindo observações e preços históricos distintos. Apenas pedidos pendentes do próprio usuário aceitam itens; a quantidade aceita é de 1 a 1000 por item. Operações administrativas exigem uma conta ativa com `admin=True` no banco; o cadastro público não concede essa permissão.
 
 Para incluir produtos de categorias diferentes em uma única requisição, envie a lista `itens` para `POST /orders/{pedido_id}/items/batch`. Por exemplo, `{"itens":[{"produto_id":1,"quantidade":2},{"produto_id":2,"quantidade":1}]}` inclui os dois produtos no mesmo pedido, independentemente de suas categorias. Se qualquer item for inválido ou estiver indisponível, nenhuma inclusão dessa requisição será gravada e o total anterior será mantido. A rota individual continua disponível.
+
+Para retirar um item de um pedido pendente, envie `DELETE /orders/{pedido_id}/items/{item_id}` com o token do proprietário. Use o ID do item retornado pela inclusão, não o ID do produto. Todas as unidades daquele item são removidas, sem excluir o produto do cardápio ou os demais itens. O total é atualizado com base no preço unitário registrado na compra; se o pedido ficar vazio, o total será zero.
 
 ## Testes
 
@@ -193,7 +196,8 @@ As etapas abaixo propõem uma ordem de implementação para completar o fluxo de
 
 - [x] **Cardápio** - cadastrar produtos e consultar preços e disponibilidade.
 - [x] **Inclusão de itens** - adicionar produtos ao pedido e calcular o total no servidor.
-- [ ] **Edição dos itens** - remover produtos e alterar quantidades.
+- [x] **Remoção de itens** - retirar um item do pedido e atualizar o total.
+- [ ] **Edição dos itens** - alterar quantidades.
 - [ ] **Acompanhamento** — consultar o histórico do cliente e definir regras para cancelamento e finalização.
 - [ ] **Interface do cliente** — integrar cadastro, login, cardápio e carrinho à API.
 - [ ] **Painel da pastelaria** — permitir que a equipe acompanhe e atualize os pedidos com controle de permissões.
