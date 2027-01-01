@@ -5,7 +5,7 @@
 
 O projeto tem como objetivo permitir que clientes consultem o cardápio, montem pedidos e acompanhem o preparo, enquanto a equipe da pastelaria gerencia o atendimento.
 
-**Em desenvolvimento.** A API já permite criar uma conta, fazer login, renovar o acesso e abrir um pedido. O pedido começa vazio, com status `PENDENTE` e preço zero. A interface React ainda exibe a página inicial do Vite. Para experimentar o fluxo atual, use o [Swagger UI](http://localhost:8001/docs) após a instalação.
+**Em desenvolvimento.** A API permite criar uma conta, fazer login, renovar o acesso, gerenciar o cardápio e adicionar produtos a um pedido. O pedido começa vazio, com status `PENDENTE` e preço zero. A interface React ainda exibe a página inicial do Vite. Para experimentar o fluxo atual, use o [Swagger UI](http://localhost:8001/docs) após a instalação.
 
 [Instalação](#instalação) · [Endpoints](#endpoints) · [Testes](#testes) · [Roadmap](#roadmap)
 
@@ -29,7 +29,9 @@ O monorepo reúne três serviços definidos em [compose.yaml](compose.yaml). O N
 | [backend/app](backend/app) | Registro das rotas, configuração e sessões de banco |
 | [backend/app/auth](backend/app/auth) | Cadastro, login, emissão de tokens e identificação do usuário |
 | [backend/app/core](backend/app/core) | Geração e verificação de hashes de senha |
-| [backend/app/orders](backend/app/orders) | Modelo e rota de criação de pedidos |
+| [backend/app/categories](backend/app/categories) | Cadastro e consulta das categorias do cardápio |
+| [backend/app/products](backend/app/products) | Modelos, validação e CRUD do cardápio |
+| [backend/app/orders](backend/app/orders) | Modelos e regras para criação de pedidos e inclusão de itens |
 | [backend/migrations](backend/migrations) | Histórico de alterações do esquema do banco |
 | [backend/tests](backend/tests) | Testes da API e das regras de autenticação |
 | [frontend/src](frontend/src) | Componentes, estilos e testes da interface |
@@ -102,7 +104,17 @@ A URL base no Docker é `http://localhost:8001`. Envie os corpos das requisiçõ
 | `POST /auth/criar_conta` | `nome`, `email`, `senha` | `201` com mensagem de cadastro |
 | `POST /auth/login` | `email`, `senha` | `200` com `access_token`, `refresh_token` e `token_type` |
 | `POST /auth/refresh` | `refresh_token` | `200` com novo `access_token` e `token_type` |
-| `POST /orders/pedido` | Cabeçalho `Authorization: Bearer <access_token>`, sem corpo | `200` com o ID do pedido no texto de `Mensagem` |
+| `POST /categories` | Administrador; `nome`, `descricao` e `ativo` | `201` com a categoria |
+| `GET /categories` | Público, sem corpo | `200` com as categorias ativas |
+| `POST /products` | Administrador; `categoria_id`, `nome`, `preco` e campos opcionais | `201` com o produto |
+| `GET /products` | Público; filtro opcional `categoria_id` | `200` com produtos disponíveis |
+| `GET /products/admin` | Administrador | `200` com todos os produtos, inclusive os inativos |
+| `GET /products/{produto_id}` | Público | `200` com o produto disponível |
+| `PATCH /products/{produto_id}` | Administrador; campos a atualizar | `200` com o produto atualizado |
+| `DELETE /products/{produto_id}` | Administrador | `204`, desativa o produto sem apagar o histórico |
+| `POST /orders/pedido` | Cabeçalho `Authorization: Bearer <access_token>`, sem corpo | `200` com `Mensagem` e `id` |
+| `POST /orders/{pedido_id}/items` | Cliente autenticado; `produto_id`, `quantidade`, `observacao` opcional | `201` com o item e o preço total do pedido |
+| `POST /orders/{pedido_id}/items/batch` | Cliente autenticado; lista `itens` (1 a 100) | `201` com os itens adicionados e o preço total do pedido |
 
 ### Como criar o primeiro pedido
 
@@ -118,10 +130,21 @@ A URL base no Docker é `http://localhost:8001`. Envie os corpos das requisiçõ
 
 2. Em `POST /auth/login`, envie apenas `email` e `senha` com os mesmos valores. Copie o valor de `access_token`.
 3. Clique em **Authorize**, cole apenas o token e confirme. O Swagger adiciona o prefixo `Bearer`.
-4. Execute `POST /orders/pedido`. A resposta terá o formato `{"Mensagem":"Pedido criado com sucesso. ID do pedido 1"}`. O ID varia a cada criação.
+4. Execute `POST /orders/pedido`. A resposta terá o formato `{"Mensagem":"Pedido criado com sucesso. ID do pedido 1","id":1}`. O ID varia a cada criação.
 5. Quando o acesso expirar, envie `{"refresh_token":"<token de renovação>"}` para `POST /auth/refresh` e atualize a autorização com o novo token. O token de renovação vale sete dias.
 
 Um e-mail já cadastrado gera `409`. Credenciais inválidas ou tokens expirados geram `401`. Campos obrigatórios ausentes geram `422`.
+
+### Como cadastrar produtos e adicionar itens ao pedido
+
+1. Com o token de um administrador existente, cadastre uma categoria em `POST /categories`, por exemplo `{"nome":"Pastéis salgados"}`.
+2. Use o ID retornado em `POST /products`, por exemplo `{"categoria_id":1,"nome":"Pastel de carne","preco":"12.50"}`. O preço aceita até duas casas decimais.
+3. Com o token do cliente, crie um pedido e consulte o cardápio em `GET /products`.
+4. Envie `{"produto_id":1,"quantidade":2,"observacao":"Sem cebola"}` a `POST /orders/{pedido_id}/items`, usando os IDs reais do produto e do pedido.
+
+O cliente não envia preços nem o ID do proprietário. O servidor registra o preço unitário atual do produto e calcula o total. Cada inclusão cria um item separado, permitindo observações e preços históricos distintos. Apenas pedidos pendentes do próprio usuário aceitam itens; a quantidade aceita é de 1 a 1000 por item. Operações administrativas exigem uma conta ativa com `admin=True` no banco; o cadastro público não concede essa permissão.
+
+Para incluir produtos de categorias diferentes em uma única requisição, envie a lista `itens` para `POST /orders/{pedido_id}/items/batch`. Por exemplo, `{"itens":[{"produto_id":1,"quantidade":2},{"produto_id":2,"quantidade":1}]}` inclui os dois produtos no mesmo pedido, independentemente de suas categorias. Se qualquer item for inválido ou estiver indisponível, nenhuma inclusão dessa requisição será gravada e o total anterior será mantido. A rota individual continua disponível.
 
 ## Testes
 
@@ -151,7 +174,7 @@ make test-frontend
 make build-frontend
 ```
 
-Os testes da API usam SQLite em memória para isolar os dados. Eles cobrem cadastro, senhas, login, renovação de tokens, acesso às rotas protegidas e criação de pedidos. A compatibilidade das migrations com PostgreSQL exige uma verificação separada.
+Os testes da API usam SQLite em memória para isolar os dados, com chaves estrangeiras habilitadas. Eles cobrem cadastro, senhas, login, renovação de tokens, acesso às rotas protegidas, categorias, produtos, criação de pedidos, autorização e cálculo dos itens. A compatibilidade das migrations com PostgreSQL exige uma verificação separada.
 
 A cada push ou pull request, os [workflows do GitHub Actions](.github/workflows) verificam o código, executam os testes e constroem as imagens Docker. O workflow do frontend também valida o build de produção.
 
@@ -161,14 +184,16 @@ A cada push ou pull request, os [workflows do GitHub Actions](.github/workflows)
 - **Tokens com funções distintas.** A rota de pedidos aceita o token de acesso. A rota de renovação exige o tipo `refresh`, o que permite renovar o acesso sem reenviar a senha.
 - **Senhas centralizadas.** O módulo [security.py](backend/app/core/security.py) concentra a geração e a verificação dos hashes para manter a mesma política no cadastro e no login.
 - **Sessões por requisição.** A dependência `get_db` gerencia a sessão do SQLAlchemy e permite substituir o banco nos testes.
-- **Esquema versionado.** O Alembic usa os metadados compartilhados pelos modelos de usuário e pedido para acompanhar a evolução do banco.
+- **Esquema versionado.** O Alembic usa os metadados compartilhados pelos modelos para acompanhar a evolução do banco.
+- **Preços e histórico.** Valores monetários usam `Numeric` e `Decimal`. O item mantém o preço unitário da compra; a desativação de um produto não remove os itens existentes. A inclusão usa uma única transação e bloqueia o pedido durante a atualização do total.
 
 ## Roadmap
 
 As etapas abaixo propõem uma ordem de implementação para completar o fluxo de atendimento.
 
-- [ ] **Cardápio** — cadastrar produtos e consultar preços e disponibilidade.
-- [ ] **Itens do pedido** — adicionar e remover produtos, alterar quantidades e calcular o total no servidor.
+- [x] **Cardápio** - cadastrar produtos e consultar preços e disponibilidade.
+- [x] **Inclusão de itens** - adicionar produtos ao pedido e calcular o total no servidor.
+- [ ] **Edição dos itens** - remover produtos e alterar quantidades.
 - [ ] **Acompanhamento** — consultar o histórico do cliente e definir regras para cancelamento e finalização.
 - [ ] **Interface do cliente** — integrar cadastro, login, cardápio e carrinho à API.
 - [ ] **Painel da pastelaria** — permitir que a equipe acompanhe e atualize os pedidos com controle de permissões.
